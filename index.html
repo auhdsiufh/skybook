@@ -27,6 +27,8 @@
   button:active { transform:scale(.97); }
   .grow { flex:1; min-width:140px; }
 
+  .top-actions { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+
   .account-card { border:1px solid #e6eaf2; border-radius:12px; padding:14px;
                   margin-bottom:12px; cursor:pointer; transition:box-shadow .15s, border-color .15s; }
   .account-card:hover { border-color:#5b8def; box-shadow:0 4px 14px rgba(91,141,239,.15); }
@@ -129,6 +131,12 @@
 <div id="listView">
   <h1>🕯️ 光遇账号账本</h1>
 
+  <div class="top-actions">
+    <button class="ghost" id="exportBtn">⬇ 导出 XML</button>
+    <button class="ghost" id="importBtn">⬆ 导入 XML</button>
+    <input type="file" id="importFile" accept=".xml,text/xml" class="hidden">
+  </div>
+
   <div class="card">
     <div class="row">
       <input id="accName" class="grow" placeholder="账号名称（如：小号A / 渠道服）">
@@ -196,6 +204,146 @@
     try { localStorage.setItem(KEY, JSON.stringify(accounts)); } catch (e) {}
     render();
   }
+
+  /* ===== XML 导出 / 导入 ===== */
+
+  function xmlEscape(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+  }
+
+  function buildXml() {
+    var lines = [];
+    lines.push('<?xml version="1.0" encoding="UTF-8"?>');
+    lines.push('<skybook version="1" exportedAt="' + xmlEscape(new Date().toISOString()) + '">');
+    accounts.forEach(function (acc) {
+      lines.push('  <account>');
+      lines.push('    <id>' + xmlEscape(acc.id) + '</id>');
+      lines.push('    <name>' + xmlEscape(acc.name) + '</name>');
+      lines.push('    <buy>' + xmlEscape(acc.buy) + '</buy>');
+      lines.push('    <buyDate>' + xmlEscape(acc.buyDate || '') + '</buyDate>');
+      var pf = acc.profile || {};
+      lines.push('    <profile>');
+      lines.push('      <height>' + xmlEscape(pf.height || '') + '</height>');
+      lines.push('      <graduation>' + xmlEscape(pf.graduation || '') + '</graduation>');
+      lines.push('      <gifts>' + xmlEscape(pf.gifts || '') + '</gifts>');
+      lines.push('    </profile>');
+      lines.push('    <entries>');
+      (acc.entries || []).forEach(function (e) {
+        lines.push('      <entry>');
+        lines.push('        <id>' + xmlEscape(e.id) + '</id>');
+        lines.push('        <type>' + xmlEscape(e.type) + '</type>');
+        lines.push('        <cat>' + xmlEscape(e.cat || '其他') + '</cat>');
+        lines.push('        <date>' + xmlEscape(e.date || '') + '</date>');
+        lines.push('        <desc>' + xmlEscape(e.desc || '') + '</desc>');
+        lines.push('        <amt>' + xmlEscape(e.amt) + '</amt>');
+        lines.push('      </entry>');
+      });
+      lines.push('    </entries>');
+      lines.push('  </account>');
+    });
+    lines.push('</skybook>');
+    return lines.join('\n');
+  }
+
+  function exportXml() {
+    try {
+      var xml = buildXml();
+      var blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
+      var d = new Date();
+      var fname = 'skybook-backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.xml';
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    } catch (err) {
+      alert('导出失败：' + err.message);
+    }
+  }
+
+  function textOf(parent, tag) {
+    var el = parent.getElementsByTagName(tag)[0];
+    return el ? (el.textContent || '') : '';
+  }
+
+  function parseXml(str) {
+    var doc = new DOMParser().parseFromString(str, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('XML 格式不正确');
+    var root = doc.documentElement;
+    if (!root || root.nodeName !== 'skybook') throw new Error('不是本账本导出的备份文件');
+    var result = [];
+    var accEls = root.getElementsByTagName('account');
+    for (var i = 0; i < accEls.length; i++) {
+      var a = accEls[i];
+      var idRaw = textOf(a, 'id');
+      var acc = {
+        id: Number(idRaw) || (Date.now() + i),
+        name: textOf(a, 'name') || '未命名账号',
+        buy: parseFloat(textOf(a, 'buy')) || 0,
+        buyDate: textOf(a, 'buyDate') || '',
+        entries: [],
+        profile: {}
+      };
+      var pf = a.getElementsByTagName('profile')[0];
+      if (pf) {
+        acc.profile = {
+          height: textOf(pf, 'height'),
+          graduation: textOf(pf, 'graduation'),
+          gifts: textOf(pf, 'gifts')
+        };
+      }
+      var eEls = a.getElementsByTagName('entry');
+      for (var j = 0; j < eEls.length; j++) {
+        var e = eEls[j];
+        acc.entries.push({
+          id: Number(textOf(e, 'id')) || (Date.now() + j + Math.random()),
+          type: textOf(e, 'type') || 'expense',
+          cat: textOf(e, 'cat') || '其他',
+          date: textOf(e, 'date') || '',
+          desc: textOf(e, 'desc') || '',
+          amt: parseFloat(textOf(e, 'amt')) || 0
+        });
+      }
+      result.push(acc);
+    }
+    return result;
+  }
+
+  function handleImport(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var imported = parseXml(String(reader.result || ''));
+        if (!imported.length) { alert('文件里没有账号数据'); return; }
+        var mode = confirm('点「确定」= 覆盖当前全部数据\n点「取消」= 追加到现有数据');
+        if (mode) {
+          accounts = imported;
+        } else {
+          // 追加，给 id 加偏移避免冲突
+          var offset = Date.now();
+          imported.forEach(function (a, i) {
+            a.id = offset + i;
+            a.entries.forEach(function (e, j) { e.id = offset + i * 1000 + j + Math.random(); });
+            accounts.push(a);
+          });
+        }
+        editingId = null; statType = null; profileEditing = false;
+        save();
+        showList();
+        alert('导入成功，共 ' + imported.length + ' 个账号');
+      } catch (err) {
+        alert('导入失败：' + err.message);
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  /* ===== 账本逻辑 ===== */
 
   function inFilter(dateStr) {
     if (filter.preset === 'all') return true;
@@ -656,6 +804,9 @@
     var t = ev.target;
     if (!t || t === document) return;
 
+    if (t.id === 'exportBtn') { exportXml(); return; }
+    if (t.id === 'importBtn') { document.getElementById('importFile').click(); return; }
+
     if (t.id === 'addAccountBtn') { addAccount(); return; }
     if (t.id === 'backToListBtn') { showList(); return; }
     if (t.id === 'backToDetailBtn') { showDetail(currentId); return; }
@@ -739,6 +890,13 @@
   document.addEventListener('change', function (ev) {
     var t = ev.target;
     if (!t || !t.id) return;
+
+    if (t.id === 'importFile') {
+      var f = t.files && t.files[0];
+      if (f) handleImport(f);
+      t.value = '';
+      return;
+    }
 
     if (t.id.indexOf('filterPreset-') === 0) {
       filter.preset = t.value;
