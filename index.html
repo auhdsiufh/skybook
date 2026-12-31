@@ -250,9 +250,33 @@
   function exportXml() {
     try {
       var xml = buildXml();
-      var blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
       var d = new Date();
       var fname = 'skybook-backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.xml';
+
+      // 优先：iOS 分享面板（可存储到文件 / 发微信 / 存网盘）
+      try {
+        if (navigator.canShare) {
+          var file = new File([xml], fname, { type: 'application/xml' });
+          if (navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file], title: '光遇账本备份' }).then(function () {}).catch(function () {});
+            return;
+          }
+        }
+      } catch (e1) {}
+
+      // 兜底：新窗口显示 XML，长按全选复制保存
+      var w = window.open('', '_blank');
+      if (w) {
+        w.document.write('<pre style="white-space:pre-wrap;word-break:break-all;font-size:12px;padding:12px">' +
+          xml.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</pre>');
+        w.document.title = fname;
+        w.document.close();
+        alert('已在新窗口打开备份内容，长按可复制；或点右上角分享保存。');
+        return;
+      }
+
+      // 最后兜底：Blob 下载
+      var blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = url;
