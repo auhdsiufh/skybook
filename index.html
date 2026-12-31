@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="光遇账本">
 <meta name="theme-color" content="#5b8def">
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin:0; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
@@ -132,9 +133,9 @@
   <h1>🕯️ 光遇账号账本</h1>
 
   <div class="top-actions">
-    <button class="ghost" id="exportBtn">⬇ 导出 XML</button>
-    <button class="ghost" id="importBtn">⬆ 导入 XML</button>
-    <input type="file" id="importFile" accept=".xml,text/xml" class="hidden">
+    <button class="ghost" id="exportBtn">⬇ 导出表格</button>
+    <button class="ghost" id="importBtn">⬆ 导入表格</button>
+    <input type="file" id="importFile" accept=".xlsx,.xls,.csv,text/csv" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;">
   </div>
 
   <div class="card">
@@ -205,152 +206,88 @@
     render();
   }
 
-  /* ===== XML 导出 / 导入 ===== */
+  /* ===== 表格导出 / 导入 ===== */
 
-  function xmlEscape(s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-  }
+  function exportExcel() {
+    var accRows = [['账号ID','账号名称','购买价','购买日期','身高','毕业礼情况','礼包情况']];
+    var entryRows = [['账号ID','账号名称','流水ID','类型','分类','日期','详情说明','金额']];
 
-  function buildXml() {
-    var lines = [];
-    lines.push('<?xml version="1.0" encoding="UTF-8"?>');
-    lines.push('<skybook version="1" exportedAt="' + xmlEscape(new Date().toISOString()) + '">');
     accounts.forEach(function (acc) {
-      lines.push('  <account>');
-      lines.push('    <id>' + xmlEscape(acc.id) + '</id>');
-      lines.push('    <name>' + xmlEscape(acc.name) + '</name>');
-      lines.push('    <buy>' + xmlEscape(acc.buy) + '</buy>');
-      lines.push('    <buyDate>' + xmlEscape(acc.buyDate || '') + '</buyDate>');
       var pf = acc.profile || {};
-      lines.push('    <profile>');
-      lines.push('      <height>' + xmlEscape(pf.height || '') + '</height>');
-      lines.push('      <graduation>' + xmlEscape(pf.graduation || '') + '</graduation>');
-      lines.push('      <gifts>' + xmlEscape(pf.gifts || '') + '</gifts>');
-      lines.push('    </profile>');
-      lines.push('    <entries>');
+      accRows.push([
+        acc.id, acc.name, acc.buy, acc.buyDate || '',
+        pf.height || '', pf.graduation || '', pf.gifts || ''
+      ]);
       (acc.entries || []).forEach(function (e) {
-        lines.push('      <entry>');
-        lines.push('        <id>' + xmlEscape(e.id) + '</id>');
-        lines.push('        <type>' + xmlEscape(e.type) + '</type>');
-        lines.push('        <cat>' + xmlEscape(e.cat || '其他') + '</cat>');
-        lines.push('        <date>' + xmlEscape(e.date || '') + '</date>');
-        lines.push('        <desc>' + xmlEscape(e.desc || '') + '</desc>');
-        lines.push('        <amt>' + xmlEscape(e.amt) + '</amt>');
-        lines.push('      </entry>');
+        entryRows.push([
+          acc.id, acc.name, e.id,
+          e.type === 'expense' ? '支出' : '收入',
+          e.cat || '其他', e.date || '', e.desc || '', e.amt
+        ]);
       });
-      lines.push('    </entries>');
-      lines.push('  </account>');
     });
-    lines.push('</skybook>');
-    return lines.join('\n');
-  }
 
-  function exportXml() {
-    try {
-      var xml = buildXml();
-      var d = new Date();
-      var fname = 'skybook-backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.xml';
+    var d = new Date();
+    var fname = 'skybook-backup-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '.xlsx';
 
-      // 优先：iOS 分享面板（可存储到文件 / 发微信 / 存网盘）
-      try {
-        if (navigator.canShare) {
-          var file = new File([xml], fname, { type: 'application/xml' });
-          if (navigator.canShare({ files: [file] })) {
-            navigator.share({ files: [file], title: '光遇账本备份' }).then(function () {}).catch(function () {});
-            return;
-          }
-        }
-      } catch (e1) {}
-
-      // 兜底：新窗口显示 XML，长按全选复制保存
-      var w = window.open('', '_blank');
-      if (w) {
-        w.document.write('<pre style="white-space:pre-wrap;word-break:break-all;font-size:12px;padding:12px">' +
-          xml.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</pre>');
-        w.document.title = fname;
-        w.document.close();
-        alert('已在新窗口打开备份内容，长按可复制；或点右上角分享保存。');
-        return;
-      }
-
-      // 最后兜底：Blob 下载
-      var blob = new Blob([xml], { type: 'application/xml;charset=utf-8' });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement('a');
-      a.href = url;
-      a.download = fname;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-    } catch (err) {
-      alert('导出失败：' + err.message);
+    if (window.XLSX) {
+      var wb = XLSX.utils.book_new();
+      var ws1 = XLSX.utils.aoa_to_sheet(accRows);
+      var ws2 = XLSX.utils.aoa_to_sheet(entryRows);
+      XLSX.utils.book_append_sheet(wb, ws1, '账号');
+      XLSX.utils.book_append_sheet(wb, ws2, '流水');
+      XLSX.writeFile(wb, fname);
+      return;
     }
+
+    // 没加载到 xlsx 库，降级导出 CSV
+    var csv = toCsv(accRows) + '\n\n# 流水\n' + toCsv(entryRows);
+    var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = fname.replace(/\.xlsx$/, '.csv');
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
-  function textOf(parent, tag) {
-    var el = parent.getElementsByTagName(tag)[0];
-    return el ? (el.textContent || '') : '';
+  function toCsv(rows) {
+    return rows.map(function (r) {
+      return r.map(function (c) {
+        var s = String(c == null ? '' : c);
+        return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      }).join(',');
+    }).join('\n');
   }
 
-  function parseXml(str) {
-    var doc = new DOMParser().parseFromString(str, 'application/xml');
-    if (doc.getElementsByTagName('parsererror').length) throw new Error('XML 格式不正确');
-    var root = doc.documentElement;
-    if (!root || root.nodeName !== 'skybook') throw new Error('不是本账本导出的备份文件');
-    var result = [];
-    var accEls = root.getElementsByTagName('account');
-    for (var i = 0; i < accEls.length; i++) {
-      var a = accEls[i];
-      var idRaw = textOf(a, 'id');
-      var acc = {
-        id: Number(idRaw) || (Date.now() + i),
-        name: textOf(a, 'name') || '未命名账号',
-        buy: parseFloat(textOf(a, 'buy')) || 0,
-        buyDate: textOf(a, 'buyDate') || '',
-        entries: [],
-        profile: {}
-      };
-      var pf = a.getElementsByTagName('profile')[0];
-      if (pf) {
-        acc.profile = {
-          height: textOf(pf, 'height'),
-          graduation: textOf(pf, 'graduation'),
-          gifts: textOf(pf, 'gifts')
-        };
-      }
-      var eEls = a.getElementsByTagName('entry');
-      for (var j = 0; j < eEls.length; j++) {
-        var e = eEls[j];
-        acc.entries.push({
-          id: Number(textOf(e, 'id')) || (Date.now() + j + Math.random()),
-          type: textOf(e, 'type') || 'expense',
-          cat: textOf(e, 'cat') || '其他',
-          date: textOf(e, 'date') || '',
-          desc: textOf(e, 'desc') || '',
-          amt: parseFloat(textOf(e, 'amt')) || 0
-        });
-      }
-      result.push(acc);
-    }
-    return result;
-  }
-
-  function handleImport(file) {
+  function importTable(file) {
     var reader = new FileReader();
     reader.onload = function () {
       try {
-        var imported = parseXml(String(reader.result || ''));
-        if (!imported.length) { alert('文件里没有账号数据'); return; }
+        var data;
+        if (window.XLSX) {
+          var wb = XLSX.read(reader.result, { type: 'array' });
+          var accSheet = wb.Sheets['账号'] || wb.Sheets[wb.SheetNames[0]];
+          var entrySheet = wb.Sheets['流水'] || wb.Sheets[wb.SheetNames[1]];
+          var accRows = XLSX.utils.sheet_to_json(accSheet, { header: 1, defval: '' });
+          var entryRows = entrySheet ? XLSX.utils.sheet_to_json(entrySheet, { header: 1, defval: '' }) : [];
+          data = buildFromRows(accRows, entryRows);
+        } else {
+          var text = String(reader.result || '');
+          var parts = text.split(/\n\s*\n/);
+          var accRows2 = csvToRows(parts[0] || '');
+          var entryRows2 = csvToRows(parts[1] || '');
+          data = buildFromRows(accRows2, entryRows2);
+        }
+        if (!data.length) { alert('表格里没有识别到账号数据'); return; }
         var mode = confirm('点「确定」= 覆盖当前全部数据\n点「取消」= 追加到现有数据');
         if (mode) {
-          accounts = imported;
+          accounts = data;
         } else {
-          // 追加，给 id 加偏移避免冲突
           var offset = Date.now();
-          imported.forEach(function (a, i) {
+          data.forEach(function (a, i) {
             a.id = offset + i;
             a.entries.forEach(function (e, j) { e.id = offset + i * 1000 + j + Math.random(); });
             accounts.push(a);
@@ -359,12 +296,82 @@
         editingId = null; statType = null; profileEditing = false;
         save();
         showList();
-        alert('导入成功，共 ' + imported.length + ' 个账号');
+        alert('导入成功，共 ' + data.length + ' 个账号');
       } catch (err) {
         alert('导入失败：' + err.message);
       }
     };
-    reader.readAsText(file, 'utf-8');
+    reader.readAsArrayBuffer(file);
+  }
+
+  function csvToRows(text) {
+    var rows = [], row = [], cur = '', inQ = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (inQ) {
+        if (ch === '"' && text[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') inQ = false;
+        else cur += ch;
+      } else {
+        if (ch === '"') inQ = true;
+        else if (ch === ',') { row.push(cur); cur = ''; }
+        else if (ch === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+        else if (ch !== '\r') cur += ch;
+      }
+    }
+    if (cur || row.length) { row.push(cur); rows.push(row); }
+    return rows;
+  }
+
+  function buildFromRows(accRows, entryRows) {
+    if (!accRows || !accRows.length) return [];
+    var header = accRows[0].map(function (h) { return String(h).trim(); });
+    var idx = {};
+    header.forEach(function (h, i) { idx[h] = i; });
+    var result = [];
+    var map = {};
+    for (var r = 1; r < accRows.length; r++) {
+      var row = accRows[r];
+      if (!row || !row.length) continue;
+      var id = Number(row[idx['账号ID']]) || (Date.now() + r);
+      var name = String(row[idx['账号名称']] || '').trim();
+      if (!name) continue;
+      var acc = {
+        id: id, name: name,
+        buy: parseFloat(row[idx['购买价']]) || 0,
+        buyDate: String(row[idx['购买日期']] || '').trim(),
+        entries: [],
+        profile: {
+          height: String(row[idx['身高']] || '').trim(),
+          graduation: String(row[idx['毕业礼情况']] || '').trim(),
+          gifts: String(row[idx['礼包情况']] || '').trim()
+        }
+      };
+      result.push(acc);
+      map[id] = acc;
+    }
+    if (entryRows && entryRows.length) {
+      var eh = entryRows[0].map(function (h) { return String(h).trim(); });
+      var eidx = {};
+      eh.forEach(function (h, i) { eidx[h] = i; });
+      for (var r2 = 1; r2 < entryRows.length; r2++) {
+        var er = entryRows[r2];
+        if (!er || !er.length) continue;
+        var aid = Number(er[eidx['账号ID']]);
+        var acc2 = map[aid];
+        if (!acc2) continue;
+        var typeText = String(er[eidx['类型']] || '').trim();
+        acc2.entries.push({
+          id: Number(er[eidx['流水ID']]) || (Date.now() + r2 + Math.random()),
+          type: typeText === '收入' ? 'income' : 'expense',
+          cat: String(er[eidx['分类']] || '其他').trim() || '其他',
+          date: String(er[eidx['日期']] || '').trim(),
+          desc: String(er[eidx['详情说明']] || '').trim(),
+          amt: parseFloat(er[eidx['金额']]) || 0
+        });
+      }
+    }
+    return result;
   }
 
   /* ===== 账本逻辑 ===== */
@@ -828,7 +835,7 @@
     var t = ev.target;
     if (!t || t === document) return;
 
-    if (t.id === 'exportBtn') { exportXml(); return; }
+    if (t.id === 'exportBtn') { exportExcel(); return; }
     if (t.id === 'importBtn') { document.getElementById('importFile').click(); return; }
 
     if (t.id === 'addAccountBtn') { addAccount(); return; }
@@ -917,7 +924,7 @@
 
     if (t.id === 'importFile') {
       var f = t.files && t.files[0];
-      if (f) handleImport(f);
+      if (f) importTable(f);
       t.value = '';
       return;
     }
