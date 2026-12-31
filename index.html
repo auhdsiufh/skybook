@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>光遇账号账本</title>
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="光遇账本">
+<meta name="theme-color" content="#5b8def">
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+         background:#f3f5f9; color:#1f2430; padding:16px; }
+  h1 { font-size:20px; margin:0 0 16px; }
+  .card { background:#fff; border-radius:14px; padding:16px;
+          box-shadow:0 2px 10px rgba(0,0,0,.06); margin-bottom:14px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; }
+  input, select, button, textarea { font-size:14px; padding:9px 11px; border-radius:9px;
+          border:1px solid #d8dde8; outline:none; background:#fff; font-family:inherit; }
+  input:focus, select:focus, textarea:focus { border-color:#5b8def; }
+  button { background:#5b8def; color:#fff; border:none; cursor:pointer; font-weight:600; }
+  button.ghost { background:#eef2fb; color:#3b5bdb; }
+  button.danger { background:#ffe9e9; color:#d64545; }
+  button.small { padding:5px 9px; font-size:12px; border-radius:7px; }
+  button:active { transform:scale(.97); }
+  .grow { flex:1; min-width:140px; }
+
+  .account-card { border:1px solid #e6eaf2; border-radius:12px; padding:14px;
+                  margin-bottom:12px; cursor:pointer; transition:box-shadow .15s, border-color .15s; }
+  .account-card:hover { border-color:#5b8def; box-shadow:0 4px 14px rgba(91,141,239,.15); }
+  .account-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .account-name { font-weight:700; font-size:16px; }
+  .chev { color:#9aa3b2; font-size:16px; margin-left:6px; }
+  .net { font-size:15px; font-weight:700; }
+  .net.positive { color:#2f9e44; }
+  .net.negative { color:#d64545; }
+  .stats { display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; font-size:13px; color:#5a6478; }
+  .stats b { color:#1f2430; }
+
+  .back-btn { background:#eef2fb; color:#3b5bdb; margin-bottom:12px; }
+  .detail-title { font-size:19px; font-weight:700; margin:0 0 4px; }
+  .detail-sub { font-size:12px; color:#8a93a3; margin-bottom:14px; }
+  .detail-stats { display:flex; gap:18px; flex-wrap:wrap; margin-bottom:14px; }
+  .detail-stats div { font-size:13px; color:#5a6478; }
+  .detail-stats b { display:block; font-size:17px; color:#1f2430; margin-top:2px; }
+
+  .filter-bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center;
+                margin-bottom:12px; padding:10px 12px; background:#f7f9fc;
+                border:1px solid #e6eaf2; border-radius:10px; }
+  .filter-bar .label { font-size:13px; color:#5a6478; font-weight:600; }
+  .filter-bar select, .filter-bar input[type="date"] { padding:7px 9px; font-size:13px; }
+  .filter-bar .custom-range { display:none; gap:6px; align-items:center; }
+  .filter-bar .custom-range.show { display:flex; }
+
+  .stat-two { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px; align-items:flex-start; }
+  .stat-box { flex:1 1 240px; min-width:240px; border-radius:12px; padding:12px 14px;
+              cursor:pointer; user-select:none; transition:box-shadow .15s; }
+  .stat-box:hover { box-shadow:0 3px 12px rgba(0,0,0,.08); }
+  .stat-box.expense { background:#fff7ed; border:1px solid #ffe0b2; }
+  .stat-box.income { background:#ecfdf5; border:1px solid #b7ebc6; }
+  .stat-box.profile { background:#f3f0ff; border:1px solid #d8ccff; }
+  .stat-box .box-head { display:flex; justify-content:space-between; align-items:center; }
+  .stat-box .box-title { font-size:13px; font-weight:700; }
+  .stat-box.expense .box-title { color:#d9480f; }
+  .stat-box.income .box-title { color:#087f5b; }
+  .stat-box.profile .box-title { color:#5f3dc4; }
+  .stat-box .box-arrow { font-size:12px; color:#8a93a3; }
+  .stat-box .box-total { font-size:20px; font-weight:800; margin:6px 0 2px; }
+  .stat-box.expense .box-total { color:#d9480f; }
+  .stat-box.income .box-total { color:#087f5b; }
+  .stat-box.profile .box-total { color:#5f3dc4; font-size:16px; }
+  .stat-box .box-count { font-size:12px; color:#8a93a3; }
+
+  .page-title { font-size:19px; font-weight:700; margin:0 0 12px; }
+  .page-total { border-radius:12px; padding:14px 16px; margin-bottom:14px; }
+  .page-total.expense { background:#fff7ed; border:1px solid #ffe0b2; }
+  .page-total.income { background:#ecfdf5; border:1px solid #b7ebc6; }
+  .page-total .t-label { font-size:13px; font-weight:700; }
+  .page-total.expense .t-label { color:#d9480f; }
+  .page-total.income .t-label { color:#087f5b; }
+  .page-total .t-amount { font-size:26px; font-weight:800; margin:4px 0 2px; }
+  .page-total.expense .t-amount { color:#d9480f; }
+  .page-total.income .t-amount { color:#087f5b; }
+  .page-total .t-count { font-size:12px; color:#8a93a3; }
+  .breakdown { font-size:13px; color:#5a6478; }
+  .breakdown div { display:flex; justify-content:space-between; padding:6px 0;
+                   border-top:1px dashed #eef1f7; }
+  .breakdown div span:last-child { font-weight:700; }
+
+  .entry-list { margin:8px 0 0; padding:0; list-style:none; }
+  .entry { display:flex; justify-content:space-between; align-items:center; gap:8px;
+           padding:8px 0; border-top:1px dashed #eef1f7; font-size:13px; }
+  .entry .main { flex:1; min-width:0; }
+  .entry .tag { display:inline-block; padding:2px 7px; border-radius:6px; font-size:11px; margin-right:6px; }
+  .tag.expense { background:#fff4e6; color:#d9480f; }
+  .tag.income { background:#e6fcf5; color:#087f5b; }
+  .tag.cat { background:#eef2fb; color:#3b5bdb; }
+  .entry .date { color:#9aa3b2; font-size:12px; margin-right:6px; }
+  .entry .amt.expense { color:#d9480f; }
+  .entry .amt.income { color:#087f5b; }
+  .entry .ops { white-space:nowrap; }
+  .link-btn { background:none; border:none; color:#5b8def; cursor:pointer; font-size:12px; padding:2px 5px; }
+  .link-btn:hover { text-decoration:underline; }
+  .del { background:none; border:none; color:#b0b7c3; cursor:pointer; font-size:15px; padding:0 4px; }
+  .del:hover { color:#d64545; }
+
+  .edit-form { display:flex; gap:6px; flex-wrap:wrap; align-items:center;
+               padding:8px 0; border-top:1px dashed #eef1f7; }
+  .edit-form input, .edit-form select { padding:6px 8px; font-size:12px; border-radius:7px; }
+
+  .profile-field { margin-bottom:14px; }
+  .profile-field label { display:block; font-size:13px; font-weight:700; color:#5a6478; margin-bottom:6px; }
+  .profile-field input, .profile-field textarea { width:100%; }
+  .profile-field textarea { min-height:80px; resize:vertical; }
+  .profile-view { font-size:14px; line-height:1.6; color:#1f2430; white-space:pre-wrap;
+                  background:#f7f9fc; border:1px solid #e6eaf2; border-radius:10px; padding:10px 12px; }
+  .profile-view.empty { color:#9aa3b2; }
+
+  .empty { color:#9aa3b2; font-size:13px; padding:10px 0; }
+  .summary { display:flex; gap:20px; flex-wrap:wrap; font-size:14px; }
+  .summary div b { display:block; font-size:18px; margin-top:2px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+
+<div id="listView">
+  <h1>🕯️ 光遇账号账本</h1>
+
+  <div class="card">
+    <div class="row">
+      <input id="accName" class="grow" placeholder="账号名称（如：小号A / 渠道服）">
+      <input id="accBuy" type="number" step="0.01" placeholder="购买价" style="width:120px">
+      <input id="accBuyDate" type="date" style="width:150px">
+      <button id="addAccountBtn">添加账号</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="summary" id="summary"></div>
+  </div>
+
+  <div id="accounts"></div>
+</div>
+
+<div id="detailView" class="hidden"></div>
+<div id="statView" class="hidden"></div>
+<div id="profileView" class="hidden"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var KEY = 'sky_accounts_v1';
+  var accounts = [];
+  try {
+    accounts = JSON.parse(localStorage.getItem(KEY) || '[]');
+    if (!Array.isArray(accounts)) accounts = [];
+  } catch (e) { accounts = []; }
+
+  var EXPENSE_CATS = ['季卡', '礼包', '其他'];
+  var INCOME_CATS = ['出租', '共号', '其他'];
+  var SEASON_CARD_PRICE = 42;
+
+  var currentId = null;
+  var statType = null;
+  var filter = { preset: 'all', start: '', end: '' };
+  var editingId = null;
+  var lastChoice = {};
+  var profileEditing = false;
+
+  function getChoice(accId) {
+    if (!lastChoice[accId]) lastChoice[accId] = { type: 'expense', expCat: '其他', incCat: '其他' };
+    return lastChoice[accId];
+  }
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+  function monthRange(offset) {
+    var d = new Date();
+    var y = d.getFullYear(), m = d.getMonth() + offset;
+    var start = new Date(y, m, 1);
+    var end = new Date(y, m + 1, 0);
+    return {
+      start: start.getFullYear() + '-' + pad(start.getMonth() + 1) + '-' + pad(start.getDate()),
+      end: end.getFullYear() + '-' + pad(end.getMonth() + 1) + '-' + pad(end.getDate())
+    };
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(accounts)); } catch (e) {}
+    render();
+  }
+
+  function inFilter(dateStr) {
+    if (filter.preset === 'all') return true;
+    if (!dateStr) return false;
+    var s = filter.start, e = filter.end;
+    if (filter.preset === 'thisMonth' || filter.preset === 'lastMonth') {
+      var r = filter.preset === 'thisMonth' ? monthRange(0) : monthRange(-1);
+      s = r.start; e = r.end;
+    }
+    if (s && dateStr < s) return false;
+    if (e && dateStr > e) return false;
+    return true;
+  }
+
+  function calc(acc, useFilter) {
+    var expense = 0, income = 0;
+    var expBreak = {}, incBreak = {};
+    var expCount = 0, incCount = 0;
+    (acc.entries || []).forEach(function (e) {
+      if (useFilter && !inFilter(e.date)) return;
+      var cat = e.cat || '其他';
+      if (e.type === 'expense') {
+        expense += e.amt; expCount++;
+        expBreak[cat] = (expBreak[cat] || 0) + e.amt;
+      } else if (e.type === 'income') {
+        income += e.amt; incCount++;
+        incBreak[cat] = (incBreak[cat] || 0) + e.amt;
+      }
+    });
+    return {
+      expense: expense, income: income,
+      net: acc.buy + expense - income,
+      expBreak: expBreak, incBreak: incBreak,
+      expCount: expCount, incCount: incCount
+    };
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (m) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m];
+    });
+  }
+
+  function breakdownHtml(obj) {
+    var keys = Object.keys(obj);
+    if (!keys.length) return '<div class="empty" style="padding:4px 0">暂无</div>';
+    var html = '';
+    keys.sort(function (a, b) { return obj[b] - obj[a]; });
+    keys.forEach(function (k) {
+      html += '<div><span>' + escapeHtml(k) + '</span><span>¥' + obj[k].toFixed(2) + '</span></div>';
+    });
+    return html;
+  }
+
+  function catOptions(type, selected) {
+    var cats = type === 'expense' ? EXPENSE_CATS : INCOME_CATS;
+    var html = '';
+    cats.forEach(function (c) {
+      html += '<option value="' + c + '"' + (c === selected ? ' selected' : '') + '>' + c + '</option>';
+    });
+    return html;
+  }
+
+  function addAccount() {
+    var nameEl = document.getElementById('accName');
+    var buyEl = document.getElementById('accBuy');
+    var dateEl = document.getElementById('accBuyDate');
+    var name = (nameEl.value || '').trim();
+    var buy = parseFloat(buyEl.value);
+    if (!name) { alert('请输入账号名称'); return; }
+    if (isNaN(buy) || buy < 0) buy = 0;
+    var buyDate = (dateEl && dateEl.value) ? dateEl.value : todayStr();
+    accounts.push({ id: Date.now(), name: name, buy: buy, buyDate: buyDate, entries: [], profile: {} });
+    nameEl.value = ''; buyEl.value = ''; if (dateEl) dateEl.value = todayStr();
+    save();
+  }
+
+  function addEntry(accId) {
+    var acc = accounts.find(function (a) { return a.id === accId; });
+    if (!acc) return;
+    var typeEl = document.getElementById('type-' + accId);
+    var dateEl = document.getElementById('date-' + accId);
+    var catEl = document.getElementById('cat-' + accId);
+    var descEl = document.getElementById('desc-' + accId);
+    var amtEl = document.getElementById('amt-' + accId);
+    var amt = parseFloat(amtEl.value);
+    if (isNaN(amt) || amt <= 0) { alert('请输入金额'); return; }
+    var type = typeEl.value;
+    var cat = catEl ? catEl.value : '其他';
+    var desc = (descEl.value || '').trim();
+    var date = (dateEl && dateEl.value) ? dateEl.value : todayStr();
+    acc.entries.push({
+      id: Date.now() + Math.random(), type: type, cat: cat,
+      desc: desc, amt: amt, date: date
+    });
+    var ch = getChoice(accId);
+    ch.type = type;
+    if (type === 'expense') ch.expCat = cat; else ch.incCat = cat;
+    save();
+  }
+
+  function saveEdit(accId, entryId) {
+    var acc = accounts.find(function (a) { return a.id === accId; });
+    if (!acc) return;
+    var entry = acc.entries.find(function (e) { return e.id === entryId; });
+    if (!entry) return;
+    var type = document.getElementById('editType-' + entryId).value;
+    var date = document.getElementById('editDate-' + entryId).value || todayStr();
+    var cat = document.getElementById('editCat-' + entryId).value;
+    var desc = (document.getElementById('editDesc-' + entryId).value || '').trim();
+    var amt = parseFloat(document.getElementById('editAmt-' + entryId).value);
+    if (isNaN(amt) || amt <= 0) { alert('请输入正确金额'); return; }
+    entry.type = type; entry.date = date; entry.cat = cat; entry.desc = desc; entry.amt = amt;
+    editingId = null;
+    save();
+  }
+
+  function renderList() {
+    var list = document.getElementById('accounts');
+    var sumEl = document.getElementById('summary');
+    var totalBuy = 0, totalExpense = 0, totalIncome = 0, totalNet = 0;
+    accounts.forEach(function (a) {
+      var c = calc(a, false);
+      totalBuy += a.buy; totalExpense += c.expense;
+      totalIncome += c.income; totalNet += c.net;
+    });
+
+    sumEl.innerHTML =
+      '<div>账号数<b>' + accounts.length + '</b></div>' +
+      '<div>总购买价<b>¥' + totalBuy.toFixed(2) + '</b></div>' +
+      '<div>总支出<b>¥' + totalExpense.toFixed(2) + '</b></div>' +
+      '<div>总收入<b>¥' + totalIncome.toFixed(2) + '</b></div>' +
+      '<div>总净成本<b style="color:' + (totalNet >= 0 ? '#d64545' : '#2f9e44') + '">¥' + totalNet.toFixed(2) + '</b></div>';
+
+    if (!accounts.length) {
+      list.innerHTML = '<div class="card empty">还没有账号，先在上方添加一个吧～</div>';
+      return;
+    }
+
+    var html = '';
+    accounts.forEach(function (acc) {
+      var c = calc(acc, false);
+      html +=
+        '<div class="card account-card" data-open-account="' + acc.id + '">' +
+          '<div class="account-head">' +
+            '<span class="account-name">' + escapeHtml(acc.name) + '<span class="chev">›</span></span>' +
+            '<span class="net ' + (c.net >= 0 ? 'negative' : 'positive') + '">净成本 ¥' + c.net.toFixed(2) + '</span>' +
+          '</div>' +
+          '<div class="stats">' +
+            '<span>购买价 <b>¥' + acc.buy.toFixed(2) + '</b></span>' +
+            '<span>购买日期 <b>' + escapeHtml(acc.buyDate || '—') + '</b></span>' +
+            '<span>支出 <b>¥' + c.expense.toFixed(2) + '</b></span>' +
+            '<span>收入 <b>¥' + c.income.toFixed(2) + '</b></span>' +
+          '</div>' +
+        '</div>';
+    });
+    list.innerHTML = html;
+  }
+
+  function renderDetail() {
+    var view = document.getElementById('detailView');
+    var acc = accounts.find(function (a) { return a.id === currentId; });
+    if (!acc) { currentId = null; showList(); return; }
+    var cAll = calc(acc, false);
+    var ch = getChoice(acc.id);
+    var curType = ch.type;
+    var curCat = curType === 'expense' ? ch.expCat : ch.incCat;
+    var pf = acc.profile || {};
+
+    var entriesHtml = '';
+    if (acc.entries && acc.entries.length) {
+      acc.entries.slice().reverse().forEach(function (e) {
+        entriesHtml +=
+          '<li class="entry">' +
+            '<div class="main">' +
+              '<span class="tag ' + e.type + '">' + (e.type === 'expense' ? '支出' : '收入') + '</span>' +
+              '<span class="tag cat">' + escapeHtml(e.cat || '其他') + '</span>' +
+              '<span class="date">' + escapeHtml(e.date || '') + '</span>' +
+              escapeHtml(e.desc || '') +
+            '</div>' +
+            '<div class="ops">' +
+              '<span class="amt ' + e.type + '">' + (e.type === 'expense' ? '-' : '+') + '¥' + e.amt.toFixed(2) + '</span>' +
+              '<button class="del" data-del-entry="' + acc.id + '|' + e.id + '">×</button>' +
+            '</div>' +
+          '</li>';
+      });
+    } else {
+      entriesHtml = '<li class="empty">暂无支出/收入记录</li>';
+    }
+
+    view.innerHTML =
+      '<button class="back-btn" id="backToListBtn">‹ 返回账号列表</button>' +
+      '<div class="card">' +
+        '<div class="detail-title">' + escapeHtml(acc.name) + '</div>' +
+        '<div class="detail-sub">购买价 ¥' + acc.buy.toFixed(2) + ' · 购买日期 ' + escapeHtml(acc.buyDate || '—') + '</div>' +
+        '<div class="detail-stats">' +
+          '<div>购买价<b>¥' + acc.buy.toFixed(2) + '</b></div>' +
+          '<div>购买日期<b>' + escapeHtml(acc.buyDate || '—') + '</b></div>' +
+          '<div>支出<b style="color:#d9480f">¥' + cAll.expense.toFixed(2) + '</b></div>' +
+          '<div>收入<b style="color:#087f5b">¥' + cAll.income.toFixed(2) + '</b></div>' +
+          '<div>净成本<b style="color:' + (cAll.net >= 0 ? '#d64545' : '#2f9e44') + '">¥' + cAll.net.toFixed(2) + '</b></div>' +
+        '</div>' +
+
+        '<div class="stat-two">' +
+          '<div class="stat-box expense" data-open-stat="expense">' +
+            '<div class="box-head">' +
+              '<span class="box-title">📤 支出统计</span>' +
+              '<span class="box-arrow">查看详情 ›</span>' +
+            '</div>' +
+            '<div class="box-total">¥' + cAll.expense.toFixed(2) + '</div>' +
+            '<div class="box-count">共 ' + cAll.expCount + ' 笔，点开看明细</div>' +
+          '</div>' +
+          '<div class="stat-box income" data-open-stat="income">' +
+            '<div class="box-head">' +
+              '<span class="box-title">📥 收入统计</span>' +
+              '<span class="box-arrow">查看详情 ›</span>' +
+            '</div>' +
+            '<div class="box-total">¥' + cAll.income.toFixed(2) + '</div>' +
+            '<div class="box-count">共 ' + cAll.incCount + ' 笔，点开看明细</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="stat-two">' +
+          '<div class="stat-box profile" data-open-profile="' + acc.id + '">' +
+            '<div class="box-head">' +
+              '<span class="box-title">🧥 账号档案</span>' +
+              '<span class="box-arrow">查看/编辑 ›</span>' +
+            '</div>' +
+            '<div class="box-total">' + (pf.height ? '身高：' + escapeHtml(pf.height) : '身高未填') + '</div>' +
+            '<div class="box-count">' + (pf.graduation ? '毕业礼：' + escapeHtml(pf.graduation) : '毕业礼未填') + '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="row">' +
+          '<select id="type-' + acc.id + '" data-new-type="' + acc.id + '">' +
+            '<option value="expense"' + (curType === 'expense' ? ' selected' : '') + '>支出</option>' +
+            '<option value="income"' + (curType === 'income' ? ' selected' : '') + '>收入</option>' +
+          '</select>' +
+          '<input id="date-' + acc.id + '" type="date" value="' + todayStr() + '" style="width:140px">' +
+          '<select id="cat-' + acc.id + '" data-new-cat="' + acc.id + '">' + catOptions(curType, curCat) + '</select>' +
+          '<input id="desc-' + acc.id + '" class="grow" placeholder="详情说明（如：鹿角礼包，过年买的）">' +
+          '<input id="amt-' + acc.id + '" type="number" step="0.01" placeholder="金额" style="width:100px"' +
+            (curType === 'expense' && curCat === '季卡' ? ' value="' + SEASON_CARD_PRICE + '"' : '') + '>' +
+          '<button class="ghost" data-add-entry="' + acc.id + '">记录</button>' +
+        '</div>' +
+        '<ul class="entry-list">' + entriesHtml + '</ul>' +
+      '</div>' +
+      '<button class="danger" data-del-account="' + acc.id + '">删除这个账号</button>';
+  }
+
+  function renderStat() {
+    var view = document.getElementById('statView');
+    var acc = accounts.find(function (a) { return a.id === currentId; });
+    if (!acc || !statType) { showDetail(currentId); return; }
+    var cF = calc(acc, true);
+    var isExpense = statType === 'expense';
+    var total = isExpense ? cF.expense : cF.income;
+    var count = isExpense ? cF.expCount : cF.incCount;
+    var breakObj = isExpense ? cF.expBreak : cF.incBreak;
+    var title = isExpense ? '📤 支出统计' : '📥 收入统计';
+
+    var listHtml = '';
+    var matched = (acc.entries || []).filter(function (e) {
+      return e.type === statType && inFilter(e.date);
+    }).slice().reverse();
+    if (matched.length) {
+      matched.forEach(function (e) {
+        if (editingId === e.id) {
+          listHtml +=
+            '<li class="edit-form">' +
+              '<select id="editType-' + e.id + '" data-edit-type="' + e.id + '">' +
+                '<option value="expense"' + (e.type === 'expense' ? ' selected' : '') + '>支出</option>' +
+                '<option value="income"' + (e.type === 'income' ? ' selected' : '') + '>收入</option>' +
+              '</select>' +
+              '<input type="date" id="editDate-' + e.id + '" value="' + escapeHtml(e.date || todayStr()) + '">' +
+              '<select id="editCat-' + e.id + '">' + catOptions(e.type, e.cat || '其他') + '</select>' +
+              '<input id="editDesc-' + e.id + '" placeholder="详情说明" value="' + escapeHtml(e.desc || '') + '" style="flex:1;min-width:120px">' +
+              '<input id="editAmt-' + e.id + '" type="number" step="0.01" value="' + e.amt + '" style="width:90px">' +
+              '<button class="small" data-save-edit="' + acc.id + '|' + e.id + '">保存</button>' +
+              '<button class="small ghost" data-cancel-edit="1">取消</button>' +
+            '</li>';
+        } else {
+          listHtml +=
+            '<li class="entry">' +
+              '<div class="main">' +
+                '<span class="tag cat">' + escapeHtml(e.cat || '其他') + '</span>' +
+                '<span class="date">' + escapeHtml(e.date || '') + '</span>' +
+                escapeHtml(e.desc || '') +
+              '</div>' +
+              '<div class="ops">' +
+                '<span class="amt ' + e.type + '">' + (e.type === 'expense' ? '-' : '+') + '¥' + e.amt.toFixed(2) + '</span>' +
+                '<button class="link-btn" data-edit-entry="' + acc.id + '|' + e.id + '">编辑</button>' +
+                '<button class="del" data-del-entry="' + acc.id + '|' + e.id + '">×</button>' +
+              '</div>' +
+            '</li>';
+        }
+      });
+    } else {
+      listHtml = '<li class="empty">当前时间范围内没有' + (isExpense ? '支出' : '收入') + '记录</li>';
+    }
+
+    var m0 = monthRange(0), m1 = monthRange(-1);
+    var filterHtml =
+      '<div class="filter-bar">' +
+        '<span class="label">统计时间</span>' +
+        '<select id="filterPreset-' + acc.id + '">' +
+          '<option value="all"' + (filter.preset === 'all' ? ' selected' : '') + '>全部时间</option>' +
+          '<option value="thisMonth"' + (filter.preset === 'thisMonth' ? ' selected' : '') + '>本月（' + m0.start.slice(0,7) + '）</option>' +
+          '<option value="lastMonth"' + (filter.preset === 'lastMonth' ? ' selected' : '') + '>上月（' + m1.start.slice(0,7) + '）</option>' +
+          '<option value="custom"' + (filter.preset === 'custom' ? ' selected' : '') + '>自定义</option>' +
+        '</select>' +
+        '<span class="custom-range' + (filter.preset === 'custom' ? ' show' : '') + '">' +
+          '<input type="date" id="filterStart-' + acc.id + '" value="' + (filter.start || '') + '">' +
+          '<span style="color:#8a93a3">至</span>' +
+          '<input type="date" id="filterEnd-' + acc.id + '" value="' + (filter.end || '') + '">' +
+          '<button class="ghost" data-apply-filter="' + acc.id + '">应用</button>' +
+        '</span>' +
+      '</div>';
+
+    view.innerHTML =
+      '<button class="back-btn" id="backToDetailBtn">‹ 返回账号详情</button>' +
+      '<div class="card">' +
+        '<div class="page-title">' + escapeHtml(acc.name) + ' · ' + title + '</div>' +
+        filterHtml +
+        '<div class="page-total ' + statType + '">' +
+          '<div class="t-label">' + title + '合计</div>' +
+          '<div class="t-amount">¥' + total.toFixed(2) + '</div>' +
+          '<div class="t-count">共 ' + count + ' 笔</div>' +
+        '</div>' +
+        '<div style="font-size:13px;font-weight:700;color:#5a6478;margin-bottom:6px">按分类汇总</div>' +
+        '<div class="breakdown">' + breakdownHtml(breakObj) + '</div>' +
+        '<div style="font-size:13px;font-weight:700;color:#5a6478;margin:16px 0 6px">' + (isExpense ? '支出' : '收入') + '流水</div>' +
+        '<ul class="entry-list">' + listHtml + '</ul>' +
+      '</div>';
+  }
+
+  function renderProfile() {
+    var view = document.getElementById('profileView');
+    var acc = accounts.find(function (a) { return a.id === currentId; });
+    if (!acc) { currentId = null; showList(); return; }
+    var pf = acc.profile || {};
+
+    var bodyHtml;
+    if (profileEditing) {
+      bodyHtml =
+        '<div class="profile-field">' +
+          '<label>当前身高</label>' +
+          '<input id="pfHeight" value="' + escapeHtml(pf.height || '') + '" placeholder="如：1号身高 / 最高">' +
+        '</div>' +
+        '<div class="profile-field">' +
+          '<label>毕业礼情况</label>' +
+          '<textarea id="pfGrad" placeholder="如：全图毕业 / 雨林毕业，缺霞谷">' + escapeHtml(pf.graduation || '') + '</textarea>' +
+        '</div>' +
+        '<div class="profile-field">' +
+          '<label>礼包情况</label>' +
+          '<textarea id="pfGift" placeholder="如：鹿角、蝙蝠斗、雪花斗篷">' + escapeHtml(pf.gifts || '') + '</textarea>' +
+        '</div>' +
+        '<div class="row">' +
+          '<button data-save-profile="' + acc.id + '">保存档案</button>' +
+          '<button class="ghost" data-cancel-profile="1">取消</button>' +
+        '</div>';
+    } else {
+      bodyHtml =
+        '<div class="profile-field">' +
+          '<label>当前身高</label>' +
+          '<div class="profile-view' + (pf.height ? '' : ' empty') + '">' + (pf.height ? escapeHtml(pf.height) : '未填写') + '</div>' +
+        '</div>' +
+        '<div class="profile-field">' +
+          '<label>毕业礼情况</label>' +
+          '<div class="profile-view' + (pf.graduation ? '' : ' empty') + '">' + (pf.graduation ? escapeHtml(pf.graduation) : '未填写') + '</div>' +
+        '</div>' +
+        '<div class="profile-field">' +
+          '<label>礼包情况</label>' +
+          '<div class="profile-view' + (pf.gifts ? '' : ' empty') + '">' + (pf.gifts ? escapeHtml(pf.gifts) : '未填写') + '</div>' +
+        '</div>' +
+        '<div class="row">' +
+          '<button data-edit-profile="1">编辑档案</button>' +
+        '</div>';
+    }
+
+    view.innerHTML =
+      '<button class="back-btn" id="backToDetailBtn2">‹ 返回账号详情</button>' +
+      '<div class="card">' +
+        '<div class="page-title">' + escapeHtml(acc.name) + ' · 🧥 账号档案</div>' +
+        bodyHtml +
+      '</div>';
+  }
+
+  function saveProfile(accId) {
+    var acc = accounts.find(function (a) { return a.id === accId; });
+    if (!acc) return;
+    var h = document.getElementById('pfHeight').value.trim();
+    var g = document.getElementById('pfGrad').value.trim();
+    var f = document.getElementById('pfGift').value.trim();
+    acc.profile = { height: h, graduation: g, gifts: f };
+    profileEditing = false;
+    save();
+  }
+
+  function render() {
+    if (statType) renderStat();
+    else if (profileEditing || isProfileVisible()) renderProfile();
+    else if (currentId != null) renderDetail();
+    else renderList();
+  }
+
+  function isProfileVisible() {
+    return !document.getElementById('profileView').classList.contains('hidden');
+  }
+
+  function showList() {
+    currentId = null; statType = null; editingId = null; profileEditing = false;
+    document.getElementById('detailView').classList.add('hidden');
+    document.getElementById('statView').classList.add('hidden');
+    document.getElementById('profileView').classList.add('hidden');
+    document.getElementById('listView').classList.remove('hidden');
+    renderList();
+  }
+
+  function showDetail(id) {
+    currentId = id; statType = null; editingId = null; profileEditing = false;
+    filter = { preset: 'all', start: '', end: '' };
+    document.getElementById('listView').classList.add('hidden');
+    document.getElementById('statView').classList.add('hidden');
+    document.getElementById('profileView').classList.add('hidden');
+    document.getElementById('detailView').classList.remove('hidden');
+    renderDetail();
+  }
+
+  function showStat(type) {
+    statType = type; editingId = null; profileEditing = false;
+    filter = { preset: 'all', start: '', end: '' };
+    document.getElementById('detailView').classList.add('hidden');
+    document.getElementById('profileView').classList.add('hidden');
+    document.getElementById('statView').classList.remove('hidden');
+    renderStat();
+  }
+
+  function showProfile(id) {
+    currentId = id; statType = null; editingId = null; profileEditing = false;
+    document.getElementById('listView').classList.add('hidden');
+    document.getElementById('detailView').classList.add('hidden');
+    document.getElementById('statView').classList.add('hidden');
+    document.getElementById('profileView').classList.remove('hidden');
+    renderProfile();
+  }
+
+  function findAttrTarget(el, attr) {
+    var cur = el;
+    while (cur && cur !== document) {
+      if (cur.getAttribute && cur.getAttribute(attr) != null) return cur;
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+
+  document.addEventListener('click', function (ev) {
+    var t = ev.target;
+    if (!t || t === document) return;
+
+    if (t.id === 'addAccountBtn') { addAccount(); return; }
+    if (t.id === 'backToListBtn') { showList(); return; }
+    if (t.id === 'backToDetailBtn') { showDetail(currentId); return; }
+    if (t.id === 'backToDetailBtn2') { showDetail(currentId); return; }
+
+    var openEl = findAttrTarget(t, 'data-open-account');
+    if (openEl) { showDetail(Number(openEl.getAttribute('data-open-account'))); return; }
+
+    var statEl = findAttrTarget(t, 'data-open-stat');
+    if (statEl) { showStat(statEl.getAttribute('data-open-stat')); return; }
+
+    var profileEl = findAttrTarget(t, 'data-open-profile');
+    if (profileEl) { showProfile(Number(profileEl.getAttribute('data-open-profile'))); return; }
+
+    var editProfileEl = findAttrTarget(t, 'data-edit-profile');
+    if (editProfileEl) { profileEditing = true; renderProfile(); return; }
+
+    var saveProfileEl = findAttrTarget(t, 'data-save-profile');
+    if (saveProfileEl) { saveProfile(Number(saveProfileEl.getAttribute('data-save-profile'))); return; }
+
+    var cancelProfileEl = findAttrTarget(t, 'data-cancel-profile');
+    if (cancelProfileEl) { profileEditing = false; renderProfile(); return; }
+
+    var applyEl = findAttrTarget(t, 'data-apply-filter');
+    if (applyEl) {
+      var accId = Number(applyEl.getAttribute('data-apply-filter'));
+      var s = document.getElementById('filterStart-' + accId).value;
+      var e = document.getElementById('filterEnd-' + accId).value;
+      if (s && e && s > e) { alert('开始日期不能晚于结束日期'); return; }
+      filter.start = s; filter.end = e;
+      filter.preset = 'custom';
+      renderStat();
+      return;
+    }
+
+    var addEntryEl = findAttrTarget(t, 'data-add-entry');
+    if (addEntryEl) { addEntry(Number(addEntryEl.getAttribute('data-add-entry'))); return; }
+
+    var editEl = findAttrTarget(t, 'data-edit-entry');
+    if (editEl) {
+      var ep = editEl.getAttribute('data-edit-entry').split('|');
+      editingId = Number(ep[1]);
+      renderStat();
+      return;
+    }
+
+    var saveEl = findAttrTarget(t, 'data-save-edit');
+    if (saveEl) {
+      var sp = saveEl.getAttribute('data-save-edit').split('|');
+      saveEdit(Number(sp[0]), Number(sp[1]));
+      return;
+    }
+
+    var cancelEl = findAttrTarget(t, 'data-cancel-edit');
+    if (cancelEl) { editingId = null; renderStat(); return; }
+
+    var delEntryEl = findAttrTarget(t, 'data-del-entry');
+    if (delEntryEl) {
+      var parts = delEntryEl.getAttribute('data-del-entry').split('|');
+      var aid = Number(parts[0]), eid = Number(parts[1]);
+      var a2 = accounts.find(function (a) { return a.id === aid; });
+      if (a2) {
+        a2.entries = a2.entries.filter(function (e) { return e.id !== eid; });
+        save();
+      }
+      return;
+    }
+
+    var delAccEl = findAttrTarget(t, 'data-del-account');
+    if (delAccEl) {
+      if (!confirm('确定删除这个账号及其全部记录？')) return;
+      var id = Number(delAccEl.getAttribute('data-del-account'));
+      accounts = accounts.filter(function (a) { return a.id !== id; });
+      if (currentId === id) currentId = null;
+      save();
+      showList();
+      return;
+    }
+  });
+
+  document.addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (!t || !t.id) return;
+
+    if (t.id.indexOf('filterPreset-') === 0) {
+      filter.preset = t.value;
+      if (t.value === 'custom') {
+        if (!filter.start) filter.start = monthRange(0).start;
+        if (!filter.end) filter.end = todayStr();
+      }
+      renderStat();
+      return;
+    }
+
+    if (t.getAttribute && t.getAttribute('data-new-type')) {
+      var accId = t.getAttribute('data-new-type');
+      var catEl = document.getElementById('cat-' + accId);
+      if (catEl) {
+        var ch = getChoice(Number(accId));
+        ch.type = t.value;
+        var defaultCat = t.value === 'expense' ? ch.expCat : ch.incCat;
+        catEl.innerHTML = catOptions(t.value, defaultCat);
+        syncSeasonPrice(accId, t.value, defaultCat);
+      }
+      return;
+    }
+
+    if (t.getAttribute && t.getAttribute('data-new-cat')) {
+      var accId2 = t.getAttribute('data-new-cat');
+      var typeEl = document.getElementById('type-' + accId2);
+      var ch2 = getChoice(Number(accId2));
+      if (typeEl) ch2.type = typeEl.value;
+      if (typeEl && typeEl.value === 'expense') ch2.expCat = t.value; else ch2.incCat = t.value;
+      syncSeasonPrice(accId2, typeEl ? typeEl.value : 'expense', t.value);
+      return;
+    }
+
+    if (t.getAttribute && t.getAttribute('data-edit-type')) {
+      var eid = t.getAttribute('data-edit-type');
+      var eCatEl = document.getElementById('editCat-' + eid);
+      if (eCatEl) eCatEl.innerHTML = catOptions(t.value, '其他');
+      return;
+    }
+  });
+
+  function syncSeasonPrice(accId, type, cat) {
+    var amtEl = document.getElementById('amt-' + accId);
+    if (!amtEl) return;
+    if (type === 'expense' && cat === '季卡') {
+      if (!amtEl.value || amtEl.value === String(SEASON_CARD_PRICE)) {
+        amtEl.value = SEASON_CARD_PRICE;
+      }
+    }
+  }
+
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' && ev.target && ev.target.id === 'accName') addAccount();
+  });
+
+  function init() {
+    var d = document.getElementById('accBuyDate');
+    if (d) d.value = todayStr();
+    renderList();
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else { init(); }
+})();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
+</script>
+</body>
+</html>
